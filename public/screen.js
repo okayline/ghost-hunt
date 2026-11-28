@@ -1,14 +1,16 @@
 const ACROSS = 1600; // room units covered by one screen width of aim from the phone
-const MOON = 430; // radius of the moonlight that follows the aim, in room units. The flashlight is about half.
+const MOON = 430; // radius of the moonlight that follows the aim, in room units. The flashlight is about a third.
 const RELIGHT_MS = 500; // the flashlight cannot come on again sooner than this, so mashing cannot strobe the screen
 const FADE_IN = 0.15; // seconds
 const FADE_OUT = 0.25;
 // The shade over the room, from the aim point outward: [stop, with the flashlight off, with it on].
 const SHADE = [
   [0, [16, 30, 74, 0.66], [0, 0, 0, 0]],
-  [0.27, [15, 28, 70, 0.7], [0, 0, 0, 0.08]],
-  [0.39, [13, 25, 64, 0.74], [0, 0, 0, 0.6]],
-  [0.49, [11, 21, 55, 0.79], [2, 3, 10, 0.94]],
+  [0.18, [15, 29, 71, 0.69], [0, 0, 0, 0.08]],
+  [0.26, [15, 28, 70, 0.7], [0, 0, 0, 0.6]],
+  [0.33, [14, 26, 67, 0.72], [2, 3, 10, 0.94]],
+  [0.39, [13, 25, 64, 0.74], [2, 3, 10, 0.955]],
+  [0.49, [11, 21, 55, 0.79], [1, 2, 8, 0.975]],
   [0.72, [6, 11, 30, 0.9], [1, 2, 8, 0.975]],
   [1, [0, 1, 4, 0.985], [0, 1, 4, 0.985]],
 ];
@@ -81,8 +83,8 @@ function drawShade(view) {
   glow(1460, 270, 300, [[0, "rgba(50, 70, 140, 0.14)"], [1, "rgba(50, 70, 140, 0)"]]); // the window, as a landmark
   g.fillRect(1160, 0, 600, 600);
   if (beam > 0) {
-    glow(light.x, light.y, MOON / 2, [[0, `rgba(255, 225, 150, ${0.22 * beam})`], [1, "rgba(255, 225, 150, 0)"]]);
-    g.fillRect(light.x - MOON / 2, light.y - MOON / 2, MOON, MOON);
+    glow(light.x, light.y, MOON / 3, [[0, `rgba(255, 225, 150, ${0.22 * beam})`], [1, "rgba(255, 225, 150, 0)"]]);
+    g.fillRect(light.x - MOON / 3, light.y - MOON / 3, (MOON * 2) / 3, (MOON * 2) / 3);
   }
   g.globalCompositeOperation = "source-over";
 }
@@ -111,7 +113,7 @@ function frame(now) {
   camera = view >= ROOM.width ? ROOM.width / 2 : clamp(camera, view / 2, ROOM.width - view / 2);
 
   switchLight(now, seconds);
-  updateThings(seconds, on ? light : null);
+  updateThings(seconds, light, on);
   tellPhone();
 
   g.setTransform(1, 0, 0, 1, 0, 0);

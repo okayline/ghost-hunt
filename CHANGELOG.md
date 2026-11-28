@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5: Nov 28
+- Added: a new way to spot the spirit, and a bookmark on the book.
+- Changed: a tighter flashlight.
+- Removed: the old signs, and the book popping out.
+
 ## v0.4: Nov 28
 - Added: moonlight where you point, a flashlight that is on while you hold the button, and things that move on their own.
 - Removed: catching, for now, and the flashlight that was always on.

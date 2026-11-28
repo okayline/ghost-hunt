@@ -11,7 +11,7 @@ function drawRoom(g, pose = {}) {
     points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
     g.fill();
   };
-  // draws something shifted by its jump
+  // draws something shifted by a slide or a jump
   const moved = (how = {}, draw) => {
     g.save();
     g.translate(how.dx || 0, how.dy || 0);
@@ -58,23 +58,23 @@ function drawRoom(g, pose = {}) {
     for (let x = 482, i = shelf * 2; x < 780; i++) {
       const w = 18 + (i * 7) % 20;
       const h = 70 + (i * 13) % 32;
-      const gap = shelf === 1 && x + w > 598 && x < 642; // room for the book that moves
+      const gap = shelf === 1 && x + w > 560 && x < 680; // room for the book with the bookmark
       if (i % 9 !== 7 && !gap) box(books[(i * 5 + shelf) % books.length], x, base - h, w, h);
       x += w + 4;
     }
     box("#7a4c30", 470, base, 340, 14);
   }
 
-  // the book that moves
+  // the book with the bookmark
   const book = pose.book || {};
-  const out = book.out || 0;
   g.save();
-  g.translate(620 + (book.dx || 0), 375 + (book.dy || 0) + 16 * out);
+  g.translate(620 + (book.dx || 0), 375 + (book.dy || 0));
   g.rotate(book.turn || 0);
-  g.scale(1 + 0.3 * out, 1 + 0.3 * out);
-  if (out > 0) box(`rgba(0, 0, 0, ${0.5 * out})`, -10, -40, 34, 100);
   box("#d3a13c", -17, -50, 34, 100);
   box("#f1d58a", -17, -34, 34, 8); box("#f1d58a", -17, 28, 34, 8);
+  g.translate(0, 48);
+  g.rotate(book.sway || 0);
+  shape("#e0485a", [-6, 0], [6, 0], [6, 52], [0, 43], [-6, 52]);
   g.restore();
 
   // tall clock
