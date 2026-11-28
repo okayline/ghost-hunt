@@ -12,12 +12,14 @@ let gotMotion = false;
 let lastSent = 0;
 let centers = 0;
 let holding = false;
-let stirring = 0; // news from the screen: 0 nothing, 1 stirring, 2 jumping
+let found = { s: 0, k: "" }; // the latest news from the screen, as report() in things.js sends it
 let nextBuzz = 0;
 
 const say = (text) => { statusLine.textContent = text; };
 const pad = document.getElementById("pad");
 const buzz = (pattern) => navigator.vibrate?.(pattern);
+const caughtView = document.getElementById("caught");
+const SPIRITS = { book: "#c79bff", clock: "#ffd45a", chair: "#6fe3c4", candle: "#ff9a4a" };
 
 function send(message) {
   if (screenHere && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
@@ -32,11 +34,43 @@ function hold(on) {
   send({ h: on ? 1 : 0 });
 }
 
-// A faint beat when something stirs under the light, a faster one when it jumps.
+function show() {
+  const caught = Boolean(found.k);
+  centerButton.hidden = pad.hidden = !startButton.hidden || caught;
+  caughtView.hidden = !caught;
+  pad.textContent = found.s === 4 ? "Let go!" : "Hold for light";
+  pad.classList.toggle("now", found.s === 4);
+  if (!caught) return;
+  hold(false);
+  document.getElementById("spirit").style.setProperty("--glow", SPIRITS[found.k]);
+  document.getElementById("name").textContent = `A ${found.k} spirit is in your phone.`;
+}
+
+function hear(news) {
+  const was = found;
+  found = news;
+  if (news.s !== was.s) nextBuzz = 0;
+  if (news.k && !was.k) {
+    buzz([90, 60, 220]);
+    say("You caught it!");
+  } else if (news.e > was.e) {
+    buzz(300);
+    say("It got away! It is hiding in something else.");
+  } else if (news.t > was.t) {
+    buzz([60, 60, 60]);
+    say("Good tug! Find it and do that once more.");
+  } else if (news.t < was.t && !news.k && !was.k) say("It slipped back.");
+  show();
+}
+
+// A faint beat when something stirs, a faster one when it jumps, swelling through a tug, and long at the peak.
 setInterval(() => {
   const now = performance.now();
-  if (!stirring || !holding || now < nextBuzz) return;
-  if (stirring === 2) { buzz([45, 90, 45]); nextBuzz = now + 650; }
+  const { s, p, k } = found;
+  if (k || !s || !holding || now < nextBuzz) return;
+  if (s === 4) { buzz(400); nextBuzz = now + 420; }
+  else if (s === 3) { buzz(20 + p * 25); nextBuzz = now + 340 - p * 40; }
+  else if (s === 2) { buzz([45, 90, 45]); nextBuzz = now + 650; }
   else { buzz([18, 140, 18]); nextBuzz = now + 1300; }
 }, 60);
 
@@ -72,14 +106,14 @@ function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?role=phone&code=${code}`);
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
-    if (!("tv" in data)) { stirring = data.s; return; }
+    if (!("tv" in data)) return hear(data);
     screenHere = data.tv;
-    if (!screenHere) stirring = 0;
+    if (!screenHere) hear({ s: 0, k: "" });
     say(screenHere ? "Aim at the middle and tap Center. Hold the pad for light, and click it on an arrow or a room." : `No screen with code ${code}. Check it, or reload to retype.`);
   };
   ws.onclose = (event) => {
     screenHere = false;
-    stirring = 0;
+    hear({ s: 0, k: "" });
     if (event.code === 4000) return say("Another phone took over. Reload to take it back.");
     say("Reconnecting…");
     retry = setTimeout(connect, 1000);
@@ -100,7 +134,7 @@ startButton.onclick = async () => {
     if (answer !== "granted") return say("Motion access was not allowed. Close this tab, open it again and tap Allow.");
   }
   input.hidden = startButton.hidden = true;
-  centerButton.hidden = pad.hidden = false;
+  show();
   addEventListener("deviceorientation", onMotion);
   connect();
   stayAwake();
@@ -115,6 +149,11 @@ pad.onpointerdown = (event) => {
 };
 pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = () => hold(false);
 pad.oncontextmenu = (event) => event.preventDefault();
+
+document.getElementById("again").onclick = () => {
+  send({ again: 1 });
+  say("Something else in the room is stirring.");
+};
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) hold(false);

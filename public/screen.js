@@ -97,8 +97,48 @@ function drawShade(view) {
   g.globalCompositeOperation = "source-over";
 }
 
+function wisp(x, y, radius, color) {
+  glow(x, y, radius, [[0, "#fff"], [0.35, color], [1, "rgba(0, 0, 0, 0)"]]);
+  g.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+}
+
+// A spirit shows over the dark: stretched toward the phone during a tug, or in flight.
+function drawSpirit(now) {
+  g.globalCompositeOperation = "lighter";
+  if (game.haunted && game.reach > 0.01) {
+    const [x, y] = middleOf(game.haunted);
+    const peak = report().s === 4;
+    let tip;
+    g.globalAlpha = peak ? 0.55 : 0.3;
+    for (let i = 0; i <= 14; i++) {
+      const f = (i / 14) * game.reach;
+      const sway = Math.sin(now / 90 + i * 0.8) * 14 * Math.sin((i / 14) * Math.PI);
+      tip = [x + (camera - x) * f + sway, y + (ROOM.height - 40 - y) * f - sway];
+      wisp(...tip, 30 + i * 3, THINGS[game.haunted].color);
+    }
+    g.globalAlpha = 1;
+    if (peak) {
+      // let go now
+      g.strokeStyle = "#fff";
+      g.lineWidth = 8;
+      g.beginPath();
+      g.arc(...tip, 90, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+  if (game.leaving) {
+    const { x, y, to, color, t } = game.leaving;
+    const f = t * t;
+    const caught = to === "phone";
+    g.globalAlpha = 1 - 0.6 * f;
+    wisp(x + (caught ? (camera - x) * f : Math.sin(t * 14) * 40), y + ((caught ? ROOM.height + 60 : -80) - y) * f, 110 - 50 * t, color);
+    g.globalAlpha = 1;
+  }
+  g.globalCompositeOperation = "source-over";
+}
+
 function tellPhone() {
-  const news = JSON.stringify({ s: stage() });
+  const news = JSON.stringify(report());
   if (!phoneHere || news === told || ws.readyState !== WebSocket.OPEN) return;
   told = news;
   ws.send(news);
@@ -122,6 +162,7 @@ function drawParlor(now, scale, wide, view) {
   g.setTransform(scale, 0, 0, scale, wide / 2 - camera * scale, 0);
   drawRoom(g, { ...Object.fromEntries(Object.entries(game.at).map(([name, it]) => [name, it.pose])), door });
   drawShade(view);
+  drawSpirit(now);
   if (door.arrow > 0) drawArrow(g, now, light);
 }
 
@@ -160,7 +201,8 @@ function frame(now) {
   camera = view >= ROOM.width ? ROOM.width / 2 : clamp(camera, view / 2, ROOM.width - view / 2);
 
   switchLight(now, seconds);
-  updateThings(seconds, scene === "room" ? light : NOWHERE, on);
+  const hunting = phoneHere && scene === "room" && !move;
+  updateThings(seconds, scene === "room" ? light : NOWHERE, on, hunting);
   tellPhone();
 
   // where the aim falls on the house picture, which fills the screen as far as its shape allows
@@ -206,6 +248,7 @@ function connect() {
       holding = Boolean(data.h);
     }
     if ("x" in data) aimAt(data);
+    if (data.again && game.caught) newSpirit(game.caught);
   };
   ws.onclose = (event) => {
     setPhone(false);

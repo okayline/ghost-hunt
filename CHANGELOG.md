@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7: Nov 28
+- Added: catching a spirit into your phone, and spirits that can get away.
+- Removed: nothing.
+
 ## v0.6: Nov 28
 - Added: a way out of the room, and a view of the whole house from the side.
 - Removed: nothing.
