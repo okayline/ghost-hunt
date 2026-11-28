@@ -10,6 +10,7 @@ let ws, code, aim, middle, retry, wakeLock;
 let screenHere = false;
 let gotMotion = false;
 let lastSent = 0;
+let centers = 0;
 
 const say = (text) => { statusLine.textContent = text; };
 
@@ -32,8 +33,10 @@ function onMotion(event) {
   if (now - lastSent < SEND_EVERY_MS || !screenHere || ws.readyState !== WebSocket.OPEN) return;
   lastSent = now;
   const turn = ((aim.yaw - middle.yaw + 540) % 360) - 180;
-  const clamp = (v) => Math.round(Math.max(0, Math.min(1, v)) * 10000) / 10000;
-  ws.send(JSON.stringify({ x: clamp(0.5 + turn / SPAN_ACROSS), y: clamp(0.5 - (aim.pitch - middle.pitch) / SPAN_DOWN) }));
+  const clamp = (v, low, high) => Math.round(Math.max(low, Math.min(high, v)) * 10000) / 10000;
+  // x is in screen widths, and runs past the screen so a wider room can be reached. c counts taps on Center.
+  const x = clamp(0.5 + turn / SPAN_ACROSS, -1.5, 2.5);
+  ws.send(JSON.stringify({ x, y: clamp(0.5 - (aim.pitch - middle.pitch) / SPAN_DOWN, 0, 1), c: centers }));
 }
 
 function connect() {
@@ -74,6 +77,6 @@ startButton.onclick = async () => {
   setTimeout(() => { if (!gotMotion) say("No motion data from this device."); }, 3000);
 };
 
-centerButton.onclick = () => { middle = aim; };
+centerButton.onclick = () => { middle = aim; centers++; };
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && startButton.hidden) stayAwake(); });
