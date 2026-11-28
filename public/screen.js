@@ -18,6 +18,9 @@ let camera = ROOM.width / 2; // room x at the middle of the view
 let anchor = camera; // room x the light is on when the phone aims at its middle
 let centers = null;
 let before = performance.now();
+let holding = false; // the phone's pad is held down
+let ws;
+let told = ""; // the last news sent to the phone
 
 function setPhone(here) {
   if (here && !phoneHere) {
@@ -28,6 +31,8 @@ function setPhone(here) {
   }
   phoneHere = here;
   panel.hidden = here;
+  if (!here) holding = false;
+  told = "";
 }
 
 // aim.x is in screen widths and aim.y runs from 0 (top) to 1 (bottom).
@@ -36,6 +41,32 @@ function aimAt(aim) {
   centers = aim.c;
   light.x = clamp(anchor + (aim.x - 0.5) * ACROSS, 0, ROOM.width);
   light.y = aim.y * ROOM.height;
+}
+
+// the spirit stretching out of its thing toward the light
+function drawPull() {
+  const name = game.haunted;
+  const pose = game.at[name].pose;
+  const [x, y] = [THINGS[name].middle[0] + (pose.dx || 0), THINGS[name].middle[1] + (pose.dy || 0)];
+  g.globalCompositeOperation = "lighter";
+  g.fillStyle = THINGS[name].color;
+  g.globalAlpha = 0.3;
+  for (let i = 0; i <= 14; i++) {
+    const f = (i / 14) * game.pull;
+    const sway = Math.sin(performance.now() / 90 + i * 0.8) * 14 * Math.sin((i / 14) * Math.PI);
+    g.beginPath();
+    g.arc(x + (light.x - x) * f + sway, y + (light.y - y) * f - sway, 18 + (i / 14) * 24, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "source-over";
+}
+
+function tellPhone() {
+  const news = JSON.stringify({ s: stage(), p: Math.ceil(game.pull * 5), k: game.caught || "" });
+  if (!phoneHere || news === told || ws.readyState !== WebSocket.OPEN) return;
+  told = news;
+  ws.send(news);
 }
 
 function frame(now) {
@@ -54,12 +85,15 @@ function frame(now) {
   }
   camera = view >= ROOM.width ? ROOM.width / 2 : clamp(camera, view / 2, ROOM.width - view / 2);
 
+  updateThings(seconds, phoneHere ? light : null, holding);
+  tellPhone();
+
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = "#000";
   g.fillRect(0, 0, wide, high);
   if (phoneHere) {
     g.setTransform(scale, 0, 0, scale, wide / 2 - camera * scale, 0);
-    drawRoom(g);
+    drawRoom(g, Object.fromEntries(Object.entries(game.at).map(([name, it]) => [name, it.pose])));
     const dark = g.createRadialGradient(light.x, light.y, 0, light.x, light.y, LIGHT);
     dark.addColorStop(0, "rgba(0, 0, 0, 0)");
     dark.addColorStop(0.55, "rgba(0, 0, 0, 0.08)");
@@ -74,20 +108,23 @@ function frame(now) {
     g.fillStyle = warm;
     g.fillRect(light.x - LIGHT, light.y - LIGHT, LIGHT * 2, LIGHT * 2);
     g.globalCompositeOperation = "source-over";
+    if (game.pull > 0) drawPull();
   }
   requestAnimationFrame(frame);
 }
 
 function connect() {
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?role=tv&code=${code}`);
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?role=tv&code=${code}`);
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
     if ("phone" in data) {
       setPhone(data.phone);
       statusLine.textContent = `On your phone, open ${location.host}/phone and type:`;
-    } else {
-      aimAt(data);
+      return;
     }
+    if (data.again) newRound();
+    if ("h" in data) holding = Boolean(data.h);
+    if ("x" in data) aimAt(data);
   };
   ws.onclose = (event) => {
     setPhone(false);

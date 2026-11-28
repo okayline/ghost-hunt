@@ -1,7 +1,8 @@
 // One wide room, drawn in its own units. screen.js decides which part of it shows.
 const ROOM = { width: 3200, height: 900 };
 
-function drawRoom(g) {
+// pose says how each thing that answers the light is moving right now.
+function drawRoom(g, pose = {}) {
   const box = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
   const disc = (color, x, y, rx, ry = rx) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
   const shape = (color, ...points) => {
@@ -9,6 +10,13 @@ function drawRoom(g) {
     g.beginPath();
     points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
     g.fill();
+  };
+  // draws something shifted by its jump
+  const moved = (how = {}, draw) => {
+    g.save();
+    g.translate(how.dx || 0, how.dy || 0);
+    draw(how);
+    g.restore();
   };
   const arch = (color, x, y, w, h) => {
     g.fillStyle = color;
@@ -50,21 +58,38 @@ function drawRoom(g) {
     for (let x = 482, i = shelf * 2; x < 780; i++) {
       const w = 18 + (i * 7) % 20;
       const h = 70 + (i * 13) % 32;
-      if (i % 9 !== 7) box(books[(i * 5 + shelf) % books.length], x, base - h, w, h);
+      const gap = shelf === 1 && x + w > 598 && x < 642; // room for the book that moves
+      if (i % 9 !== 7 && !gap) box(books[(i * 5 + shelf) % books.length], x, base - h, w, h);
       x += w + 4;
     }
     box("#7a4c30", 470, base, 340, 14);
   }
 
+  // the book that moves
+  const book = pose.book || {};
+  const out = book.out || 0;
+  g.save();
+  g.translate(620 + (book.dx || 0), 375 + (book.dy || 0) + 16 * out);
+  g.rotate(book.turn || 0);
+  g.scale(1 + 0.3 * out, 1 + 0.3 * out);
+  if (out > 0) box(`rgba(0, 0, 0, ${0.5 * out})`, -10, -40, 34, 100);
+  box("#d3a13c", -17, -50, 34, 100);
+  box("#f1d58a", -17, -34, 34, 8); box("#f1d58a", -17, 28, 34, 8);
+  g.restore();
+
   // tall clock
-  box("#4a2a18", 930, 230, 150, 470);
-  disc("#4a2a18", 1005, 230, 75);
-  disc("#efe6c8", 1005, 262, 55);
-  g.strokeStyle = "#24140c"; g.lineWidth = 7;
-  g.beginPath(); g.moveTo(1005, 222); g.lineTo(1005, 262); g.lineTo(1035, 276); g.stroke();
-  box("#22130b", 960, 360, 90, 250);
-  box("#d9b24c", 1002, 360, 6, 170);
-  disc("#d9b24c", 1005, 545, 26);
+  moved(pose.clock, ({ angle = 0 }) => {
+    box("#4a2a18", 930, 230, 150, 470);
+    disc("#4a2a18", 1005, 230, 75);
+    disc("#efe6c8", 1005, 262, 55);
+    g.strokeStyle = "#24140c"; g.lineWidth = 7;
+    g.beginPath(); g.moveTo(1005, 222); g.lineTo(1005, 262); g.lineTo(1035, 276); g.stroke();
+    box("#22130b", 960, 360, 90, 250);
+    g.translate(1005, 362);
+    g.rotate(angle);
+    box("#d9b24c", -3, 0, 6, 170);
+    disc("#d9b24c", 0, 183, 26);
+  });
 
   // window with moon and curtains
   arch("#2b1a10", 1290, 100, 340, 420);
@@ -87,13 +112,22 @@ function drawRoom(g) {
 
   // rug, armchair and side table
   disc("#7d2c38", 1620, 790, 520, 85); disc("#b5894a", 1620, 790, 450, 66); disc("#5c2431", 1620, 790, 400, 54);
-  box("#2f6b5e", 1800, 470, 230, 250);
-  disc("#2f6b5e", 1915, 480, 115, 70);
-  box("#3d8575", 1790, 610, 250, 90);
-  disc("#255449", 1790, 610, 42); disc("#255449", 2040, 610, 42);
-  box("#255449", 1755, 610, 70, 130); box("#255449", 2005, 610, 70, 130);
+  moved(pose.chair, ({ sink = 0 }) => {
+    box("#2f6b5e", 1800, 470, 230, 250);
+    disc("#2f6b5e", 1915, 480, 115, 70);
+    box("#3d8575", 1790, 630, 250, 70);
+    box("#56a893", 1820, 590 + sink, 190, 44 - sink);
+    disc("#255449", 1790, 610, 42); disc("#255449", 2040, 610, 42);
+    box("#255449", 1755, 610, 70, 130); box("#255449", 2005, 610, 70, 130);
+  });
   box("#7a4c30", 2110, 600, 150, 18); box("#4a2a18", 2175, 615, 18, 135); disc("#4a2a18", 2184, 752, 55, 12);
-  box("#d9b24c", 2170, 555, 28, 45); box("#efe6c8", 2176, 495, 16, 62); disc("#24140c", 2184, 490, 3, 8);
+  moved(pose.candle, ({ flame = 0 }) => {
+    box("#d9b24c", 2170, 555, 28, 45); box("#efe6c8", 2176, 495, 16, 62); disc("#24140c", 2184, 490, 3, 8);
+    if (flame > 0) {
+      disc("#ff9a2e", 2184, 490 - 24 * flame, 13 * flame, 28 * flame);
+      disc("#fff0a8", 2184, 490 - 15 * flame, 6 * flame, 15 * flame);
+    }
+  });
 
   // fireplace
   box("#8b8494", 2400, 350, 400, 360);

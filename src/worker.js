@@ -1,4 +1,4 @@
-// Passes aim from a phone to a screen. Nothing is saved.
+// Passes messages between a phone and a screen. Nothing is saved.
 import { DurableObject } from "cloudflare:workers";
 
 const ROLES = ["tv", "phone"];
@@ -33,8 +33,8 @@ export class Room extends DurableObject {
 
   webSocketMessage(ws, message) {
     if (typeof message !== "string" || message.length > 100) return;
-    if (!this.ctx.getTags(ws).includes("phone")) return;
-    for (const tv of this.ctx.getWebSockets("tv")) send(tv, message);
+    const other = this.ctx.getTags(ws).includes("phone") ? "tv" : "phone";
+    for (const peer of this.ctx.getWebSockets(other)) send(peer, message);
   }
 
   webSocketClose(ws) {
