@@ -12,9 +12,4 @@ button { width: min(100%, 320px); padding: 20px; font: 700 22px system-ui, sans-
 #center { width: auto; padding: 12px 28px; font-size: 18px; background: #2a2f40; color: #e8eaf2; }
 #pad { height: 46vh; touch-action: none; -webkit-touch-callout: none; }
 #pad.on { background: #fff6d6; box-shadow: 0 0 40px #ffe39a; }
-.spirit { position: relative; width: 220px; height: 220px; margin: 0 auto; border-radius: 50%; animation: bob 2.4s ease-in-out infinite;
-  background: radial-gradient(circle, #fff 0 14%, var(--glow) 34%, transparent 70%); }
-.spirit::before, .spirit::after { content: ""; position: absolute; top: 96px; left: 90px; width: 11px; height: 17px; border-radius: 50%; background: #151020; }
-.spirit::after { left: 120px; }
-@keyframes bob { 50% { transform: translateY(-14px) scale(1.04); } }
 [hidden] { display: none !important; }

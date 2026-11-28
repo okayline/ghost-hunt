@@ -12,53 +12,31 @@ let gotMotion = false;
 let lastSent = 0;
 let centers = 0;
 let holding = false;
-let found = { s: 0, p: 0, k: "" }; // news from the screen: stage, pull, caught
+let stirring = 0; // news from the screen: 0 nothing, 1 stirring, 2 jumping
 let nextBuzz = 0;
 
 const say = (text) => { statusLine.textContent = text; };
 const pad = document.getElementById("pad");
-const caughtView = document.getElementById("caught");
-const SPIRITS = { book: "#c79bff", clock: "#ffd45a", chair: "#6fe3c4", candle: "#ff9a4a" };
 const buzz = (pattern) => navigator.vibrate?.(pattern);
 
 function send(message) {
   if (screenHere && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }
 
+// The pad is the flashlight: on only while held, with a small click in the hand.
 function hold(on) {
   if (holding === on) return;
   holding = on;
   pad.classList.toggle("on", on);
+  buzz(12);
   send({ h: on ? 1 : 0 });
 }
 
-function show() {
-  const started = startButton.hidden;
-  const caught = Boolean(found.k);
-  centerButton.hidden = pad.hidden = !started || caught;
-  caughtView.hidden = !caught;
-  if (!caught) return;
-  hold(false);
-  document.getElementById("spirit").style.setProperty("--glow", SPIRITS[found.k]);
-  document.getElementById("name").textContent = `A ${found.k} spirit is in your phone.`;
-}
-
-function hear(news) {
-  const fresh = news.k && !found.k;
-  found = news;
-  if (fresh) {
-    buzz([90, 60, 220]);
-    say("You caught it!");
-  }
-  show();
-}
-
-// A faint beat when something stirs, a faster one when it can be drawn in, a hum while drawing.
+// A faint beat when something stirs under the light, a faster one when it jumps.
 setInterval(() => {
   const now = performance.now();
-  if (found.k || !found.s || now < nextBuzz) return;
-  if (found.p > 0) { buzz(60 + found.p * 20); nextBuzz = now + 180; }
-  else if (found.s === 2) { buzz([45, 90, 45]); nextBuzz = now + 650; }
+  if (!stirring || !holding || now < nextBuzz) return;
+  if (stirring === 2) { buzz([45, 90, 45]); nextBuzz = now + 650; }
   else { buzz([18, 140, 18]); nextBuzz = now + 1300; }
 }, 60);
 
@@ -94,14 +72,14 @@ function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?role=phone&code=${code}`);
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
-    if (!("tv" in data)) return hear(data);
+    if (!("tv" in data)) { stirring = data.s; return; }
     screenHere = data.tv;
-    if (!screenHere) hear({ s: 0, p: 0, k: "" });
-    say(screenHere ? "Aim at the middle and tap Center. Hold the pad when something jumps." : `No screen with code ${code}. Check it, or reload to retype.`);
+    if (!screenHere) stirring = 0;
+    say(screenHere ? "Aim at the middle and tap Center. Hold the pad for light." : `No screen with code ${code}. Check it, or reload to retype.`);
   };
   ws.onclose = (event) => {
     screenHere = false;
-    found = { ...found, s: 0, p: 0 };
+    stirring = 0;
     if (event.code === 4000) return say("Another phone took over. Reload to take it back.");
     say("Reconnecting…");
     retry = setTimeout(connect, 1000);
@@ -122,7 +100,7 @@ startButton.onclick = async () => {
     if (answer !== "granted") return say("Motion access was not allowed. Close this tab, open it again and tap Allow.");
   }
   input.hidden = startButton.hidden = true;
-  show();
+  centerButton.hidden = pad.hidden = false;
   addEventListener("deviceorientation", onMotion);
   connect();
   stayAwake();
@@ -138,9 +116,7 @@ pad.onpointerdown = (event) => {
 pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = () => hold(false);
 pad.oncontextmenu = (event) => event.preventDefault();
 
-document.getElementById("again").onclick = () => {
-  send({ again: 1 });
-  say("Something else in the room is stirring.");
-};
-
-document.addEventListener("visibilitychange", () => { if (!document.hidden && startButton.hidden) stayAwake(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hold(false);
+  else if (startButton.hidden) stayAwake();
+});

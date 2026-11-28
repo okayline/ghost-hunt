@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4: Nov 28
+- Added: moonlight where you point, a flashlight that is on while you hold the button, and things that move on their own.
+- Removed: catching, for now, and the flashlight that was always on.
+
 ## v0.3: Nov 28
 - Added: things in the room answer your light, and one of them hides a spirit you can draw into your phone.
 - Removed: the big Center button (Center is smaller now).

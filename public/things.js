@@ -1,81 +1,71 @@
-// The things that answer the light, and the spirit hiding in one of them.
-const FULL = 8; // seconds of light until a spirit is at its most restless
+// The things that move in the room, and the spirit hiding in one of them.
+const FULL = 8; // seconds of flashlight until a spirit is at its most restless
+const CHANGE = 0.15; // share of FULL before a spirit's motion starts to differ
 const KNOCK = 0.35; // share of FULL where the phone starts to beat
-const BURST = 0.75; // share of FULL where it jumps, and can be drawn in
-const PULL = 2.5; // seconds of holding to draw it in
-const REACH = 130; // how far to the side the light may trail a jumping thing, in room units
+const BURST = 0.75; // share of FULL where it jumps
 
-// box: left, top, width, height in room units. middle: where the spirit pulls out from.
+// box: left, top, width, height in room units.
 const THINGS = {
-  book: { box: [460, 180, 360, 520], middle: [620, 375], color: "#c79bff" },
-  clock: { box: [930, 190, 150, 510], middle: [1005, 420], color: "#ffd45a" },
-  chair: { box: [1755, 410, 320, 330], middle: [1915, 560], color: "#6fe3c4" },
-  candle: { box: [2100, 440, 160, 190], middle: [2184, 500], color: "#ff9a4a" },
+  book: { box: [460, 180, 360, 520] },
+  clock: { box: [930, 190, 150, 510] },
+  chair: { box: [1755, 410, 320, 330] },
+  candle: { box: [2100, 440, 160, 190] },
 };
 
-const game = { haunted: null, caught: null, pull: 0, at: {} };
-
-function newRound() {
-  const last = game.caught || game.haunted;
-  const choices = Object.keys(THINGS).filter((name) => name !== last);
-  game.haunted = choices[Math.floor(Math.random() * choices.length)];
-  game.caught = null;
-  game.pull = 0;
-  for (const name in THINGS) game.at[name] = { focus: 0, on: 0, t: 0, phase: 0, wait: 0, pose: {} };
-}
+const names = Object.keys(THINGS);
+const game = { haunted: names[Math.floor(Math.random() * names.length)], at: {} };
+for (const name of names) game.at[name] = { focus: 0, lit: false, t: 0, phase: Math.random() * 2, wait: 0, pose: {} };
 
 const within = (v, low, high) => Math.max(low, Math.min(high, v));
 
 function isLit(name, it, light) {
   const [left, top, width, height] = THINGS[name].box;
-  // A jumping thing has to be followed.
-  if (name === game.haunted && it.focus >= FULL * BURST) {
-    const [x, y] = THINGS[name].middle;
-    return Math.abs(light.x - x - (it.pose.dx || 0)) < REACH && Math.abs(light.y - y - (it.pose.dy || 0)) < 260;
-  }
-  return light.x > left - 20 && light.x < left + width + 20 && light.y > top - 20 && light.y < top + height + 20;
+  const inside = (dx, dy) =>
+    light.x > left + dx - 20 && light.x < left + dx + width + 20 && light.y > top + dy - 20 && light.y < top + dy + height + 20;
+  // where it rests, or where it has jumped to
+  return inside(0, 0) || inside(it.pose.dx || 0, it.pose.dy || 0);
 }
 
-// Each thing has a normal action. level is null for an ordinary thing, or 0 to 1 for the haunted one,
-// whose action starts close to the normal one and drifts further from it.
-const ACTIONS = {
-  // The pendulum swings evenly. Haunted: it pauses at one side, longer each time.
-  clock(it, dt, level) {
+// Everything moves all the time. change is 0 for an ordinary motion, and grows toward 1 while a spirit
+// is under the flashlight, so a haunted thing looks ordinary until it has been lit for a while.
+const MOTIONS = {
+  // The pendulum swings evenly. Haunted: it pauses at one side.
+  clock(it, dt, change) {
     if (it.wait > 0) it.wait -= dt;
     else {
       const turn = (p) => Math.floor((p - Math.PI / 2) / (2 * Math.PI));
       const next = it.phase + dt * Math.PI;
-      if (level !== null && turn(next) > turn(it.phase)) {
+      if (change > 0 && turn(next) > turn(it.phase)) {
         it.phase = Math.PI / 2 + 2 * Math.PI * turn(next) + 1e-6;
-        it.wait = 0.18 + 1.2 * level;
+        it.wait = 0.15 + 1.25 * change;
       } else it.phase = next;
     }
-    return { angle: 0.11 * Math.sin(it.phase) * it.on };
+    return { angle: 0.11 * Math.sin(it.phase) };
   },
   // The flame flickers unevenly. Haunted: a slow rhythm creeps in, like breathing.
-  candle(it, dt, level) {
-    const t = it.t;
-    const flicker = 0.14 * Math.sin(t * 13.1) + 0.1 * Math.sin(t * 7.7 + 1) + 0.06 * Math.sin(t * 23);
-    const share = level === null ? 0 : 0.4 + 0.6 * level;
-    it.phase += dt * 2 * Math.PI * (0.45 + 0.6 * (level || 0));
-    return { flame: it.on * (1 + (1 - share) * flicker + share * 0.35 * Math.sin(it.phase)) };
+  candle(it, dt, change) {
+    it.t += dt;
+    it.phase += dt * 2 * Math.PI * (0.5 + 0.5 * change);
+    const flicker = 0.14 * Math.sin(it.t * 13.1) + 0.1 * Math.sin(it.t * 7.7 + 1) + 0.06 * Math.sin(it.t * 23);
+    return { flame: 1 + (1 - change) * flicker + change * 0.38 * Math.sin(it.phase) };
   },
   // The cushion sinks and springs back. Haunted: it stays down, as if someone sat.
-  chair(it, dt, level) {
-    const stay = level === null ? 0.05 : 0.35 + 1.6 * level;
-    it.phase = (it.phase + dt) % (1.8 + stay);
+  chair(it, dt, change) {
+    const stay = 0.05 + 1.8 * change;
+    it.phase += dt;
+    if (it.phase >= 2.2 + stay) it.phase = 0;
     const c = it.phase;
     const sunk = c < 0.25 ? c / 0.25 : c < 0.25 + stay ? 1 : c < 0.5 + stay ? 1 - (c - 0.25 - stay) / 0.25 : 0;
-    return { sink: 24 * sunk * it.on };
+    return { sink: (16 + 10 * change) * sunk };
   },
-  // A book slides out and stays out. Haunted: it waits, then slides itself back.
-  book(it, dt, level) {
+  // A book peeks out and slides back. Haunted: it knocks a second time.
+  book(it, dt, change) {
     it.phase += dt;
-    if (level === null) return { out: Math.min(1, it.phase / 0.4) * it.on };
-    const wait = 1.4 - level;
-    const c = it.phase % (1.6 + wait);
-    const out = c < 0.4 ? c / 0.4 : c < 0.4 + wait ? 1 : c < 0.8 + wait ? 1 - (c - 0.4 - wait) / 0.4 : 0;
-    return { out: out * it.on };
+    if (it.phase >= 3.2) it.phase = 0;
+    const c = it.phase;
+    const peek = c < 0.4 ? c / 0.4 : c < 0.9 ? 1 : c < 1.3 ? 1 - (c - 0.9) / 0.4 : 0;
+    const again = c > 1.45 && c < 1.95 ? Math.sin(((c - 1.45) / 0.5) * Math.PI) : 0;
+    return { out: 0.7 * peek + change * again };
   },
 };
 
@@ -87,35 +77,26 @@ const JUMPS = {
   book: (t, r) => ({ dx: Math.sin(t * 2.7) * 160 * r, dy: (Math.sin(t * 4.3) * 50 - 20) * r, turn: Math.sin(t * 5) * 0.5 * r, out: 1 }),
 };
 
-// light is null while no phone is connected.
-function updateThings(dt, light, holding) {
-  let drawing = false;
-  for (const name in THINGS) {
+// light is where the flashlight is shining, or null while it is off.
+function updateThings(dt, light) {
+  for (const name of names) {
     const it = game.at[name];
-    const lit = light !== null && isLit(name, it, light);
     const spirit = name === game.haunted;
-    it.focus = within(it.focus + (lit ? dt : -1.5 * dt), 0, FULL);
-    it.on = within(it.on + (lit ? 3 * dt : -2 * dt), 0, 1);
-    if (it.on === 0) Object.assign(it, { t: 0, phase: 0, wait: 0, pose: {} });
-    else {
-      it.t += dt;
-      const level = spirit ? it.focus / FULL : null;
-      it.pose = ACTIONS[name](it, dt, level);
-      if (spirit && level >= BURST) {
-        Object.assign(it.pose, JUMPS[name](it.t, 0.4 + (0.6 * (level - BURST)) / (1 - BURST)));
-        drawing = lit && holding;
-      }
-    }
+    it.lit = light !== null && isLit(name, it, light);
+    it.focus = within(it.focus + (it.lit ? dt : -1.5 * dt), 0, FULL);
+    const level = spirit ? it.focus / FULL : 0;
+    it.pose = MOTIONS[name](it, dt, within((level - CHANGE) / (BURST - CHANGE), 0, 1));
+    if (level >= BURST) {
+      it.jumping = (it.jumping || 0) + dt;
+      Object.assign(it.pose, JUMPS[name](it.jumping, 0.4 + (0.6 * (level - BURST)) / (1 - BURST)));
+    } else it.jumping = 0;
   }
-  game.pull = within(game.pull + (drawing ? dt / PULL : -0.6 * dt), 0, 1);
-  if (game.pull === 1) Object.assign(game, { caught: game.haunted, haunted: null, pull: 0 });
 }
 
-// 0: nothing yet. 1: something is stirring. 2: it can be drawn in.
+// 0: nothing to feel. 1: something is stirring under the light. 2: it is jumping.
 function stage() {
-  if (!game.haunted) return 0;
-  const level = game.at[game.haunted].focus / FULL;
+  const it = game.at[game.haunted];
+  const level = it.focus / FULL;
+  if (!it.lit) return 0;
   return level >= BURST ? 2 : level >= KNOCK ? 1 : 0;
 }
-
-newRound();

@@ -1,5 +1,17 @@
 const ACROSS = 1600; // room units covered by one screen width of aim from the phone
-const LIGHT = 210; // radius of the light, in room units
+const MOON = 430; // radius of the moonlight that follows the aim, in room units. The flashlight is about half.
+const RELIGHT_MS = 500; // the flashlight cannot come on again sooner than this, so mashing cannot strobe the screen
+const FADE_IN = 0.15; // seconds
+const FADE_OUT = 0.25;
+// The shade over the room, from the aim point outward: [stop, with the flashlight off, with it on].
+const SHADE = [
+  [0, [16, 30, 74, 0.66], [0, 0, 0, 0]],
+  [0.27, [15, 28, 70, 0.7], [0, 0, 0, 0.08]],
+  [0.39, [13, 25, 64, 0.74], [0, 0, 0, 0.6]],
+  [0.49, [11, 21, 55, 0.79], [2, 3, 10, 0.94]],
+  [0.72, [6, 11, 30, 0.9], [1, 2, 8, 0.975]],
+  [1, [0, 1, 4, 0.985], [0, 1, 4, 0.985]],
+];
 const STILL = 0.25; // the view holds still while the light is this close to its middle, in view widths
 const PAN = 2.5; // how fast the view catches up, per second
 
@@ -19,6 +31,9 @@ let anchor = camera; // room x the light is on when the phone aims at its middle
 let centers = null;
 let before = performance.now();
 let holding = false; // the phone's pad is held down
+let on = false; // the flashlight
+let beam = 0; // how far it has faded in, 0 to 1
+let cameOn = -Infinity;
 let ws;
 let told = ""; // the last news sent to the phone
 
@@ -43,27 +58,37 @@ function aimAt(aim) {
   light.y = aim.y * ROOM.height;
 }
 
-// the spirit stretching out of its thing toward the light
-function drawPull() {
-  const name = game.haunted;
-  const pose = game.at[name].pose;
-  const [x, y] = [THINGS[name].middle[0] + (pose.dx || 0), THINGS[name].middle[1] + (pose.dy || 0)];
-  g.globalCompositeOperation = "lighter";
-  g.fillStyle = THINGS[name].color;
-  g.globalAlpha = 0.3;
-  for (let i = 0; i <= 14; i++) {
-    const f = (i / 14) * game.pull;
-    const sway = Math.sin(performance.now() / 90 + i * 0.8) * 14 * Math.sin((i / 14) * Math.PI);
-    g.beginPath();
-    g.arc(x + (light.x - x) * f + sway, y + (light.y - y) * f - sway, 18 + (i / 14) * 24, 0, Math.PI * 2);
-    g.fill();
+function switchLight(now, seconds) {
+  if (!phoneHere || !holding) on = false;
+  else if (!on && now - cameOn >= RELIGHT_MS) {
+    on = true;
+    cameOn = now;
   }
-  g.globalAlpha = 1;
+  beam = clamp(beam + (on ? seconds / FADE_IN : -seconds / FADE_OUT), 0, 1);
+}
+
+function glow(x, y, radius, stops) {
+  const fill = g.createRadialGradient(x, y, 0, x, y, radius);
+  for (const [stop, color] of stops) fill.addColorStop(stop, color);
+  g.fillStyle = fill;
+}
+
+// Moonlight and flashlight share one aim, so one shade covers both.
+function drawShade(view) {
+  glow(light.x, light.y, MOON, SHADE.map(([stop, off, lit]) => [stop, `rgba(${off.map((v, i) => v + (lit[i] - v) * beam).join(", ")})`]));
+  g.fillRect(camera - view / 2 - 2, -2, view + 4, ROOM.height + 4);
+  g.globalCompositeOperation = "lighter";
+  glow(1460, 270, 300, [[0, "rgba(50, 70, 140, 0.14)"], [1, "rgba(50, 70, 140, 0)"]]); // the window, as a landmark
+  g.fillRect(1160, 0, 600, 600);
+  if (beam > 0) {
+    glow(light.x, light.y, MOON / 2, [[0, `rgba(255, 225, 150, ${0.22 * beam})`], [1, "rgba(255, 225, 150, 0)"]]);
+    g.fillRect(light.x - MOON / 2, light.y - MOON / 2, MOON, MOON);
+  }
   g.globalCompositeOperation = "source-over";
 }
 
 function tellPhone() {
-  const news = JSON.stringify({ s: stage(), p: Math.ceil(game.pull * 5), k: game.caught || "" });
+  const news = JSON.stringify({ s: stage() });
   if (!phoneHere || news === told || ws.readyState !== WebSocket.OPEN) return;
   told = news;
   ws.send(news);
@@ -85,7 +110,8 @@ function frame(now) {
   }
   camera = view >= ROOM.width ? ROOM.width / 2 : clamp(camera, view / 2, ROOM.width - view / 2);
 
-  updateThings(seconds, phoneHere ? light : null, holding);
+  switchLight(now, seconds);
+  updateThings(seconds, on ? light : null);
   tellPhone();
 
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -94,21 +120,7 @@ function frame(now) {
   if (phoneHere) {
     g.setTransform(scale, 0, 0, scale, wide / 2 - camera * scale, 0);
     drawRoom(g, Object.fromEntries(Object.entries(game.at).map(([name, it]) => [name, it.pose])));
-    const dark = g.createRadialGradient(light.x, light.y, 0, light.x, light.y, LIGHT);
-    dark.addColorStop(0, "rgba(0, 0, 0, 0)");
-    dark.addColorStop(0.55, "rgba(0, 0, 0, 0.08)");
-    dark.addColorStop(0.8, "rgba(0, 0, 0, 0.6)");
-    dark.addColorStop(1, "rgba(0, 0, 0, 0.985)");
-    g.fillStyle = dark;
-    g.fillRect(camera - view / 2 - 2, -2, view + 4, ROOM.height + 4);
-    const warm = g.createRadialGradient(light.x, light.y, 0, light.x, light.y, LIGHT);
-    warm.addColorStop(0, "rgba(255, 225, 150, 0.22)");
-    warm.addColorStop(1, "rgba(255, 225, 150, 0)");
-    g.globalCompositeOperation = "lighter";
-    g.fillStyle = warm;
-    g.fillRect(light.x - LIGHT, light.y - LIGHT, LIGHT * 2, LIGHT * 2);
-    g.globalCompositeOperation = "source-over";
-    if (game.pull > 0) drawPull();
+    drawShade(view);
   }
   requestAnimationFrame(frame);
 }
@@ -122,7 +134,6 @@ function connect() {
       statusLine.textContent = `On your phone, open ${location.host}/phone and type:`;
       return;
     }
-    if (data.again) newRound();
     if ("h" in data) holding = Boolean(data.h);
     if ("x" in data) aimAt(data);
   };
