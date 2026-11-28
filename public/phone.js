@@ -75,7 +75,7 @@ function connect() {
     if (!("tv" in data)) { stirring = data.s; return; }
     screenHere = data.tv;
     if (!screenHere) stirring = 0;
-    say(screenHere ? "Aim at the middle and tap Center. Hold the pad for light." : `No screen with code ${code}. Check it, or reload to retype.`);
+    say(screenHere ? "Aim at the middle and tap Center. Hold the pad for light, and click it on an arrow or a room." : `No screen with code ${code}. Check it, or reload to retype.`);
   };
   ws.onclose = (event) => {
     screenHere = false;

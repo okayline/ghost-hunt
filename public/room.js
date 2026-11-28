@@ -43,12 +43,19 @@ function drawRoom(g, pose = {}) {
     for (let x = (row * 137) % 330; x < ROOM.width; x += 330) box("#4a2f1b", x, y, 4, 42);
   }
 
-  // door
+  // door, swinging open on its left side
+  const open = pose.door?.open || 0;
   arch("#2a1710", 90, 220, 260, 480);
+  arch("#05030a", 110, 240, 220, 460);
+  g.save();
+  g.translate(110, 0);
+  g.scale(1 - 0.8 * open, 1);
+  g.translate(-110, 0);
   arch("#8a5632", 110, 240, 220, 460);
   box("#6d4126", 145, 360, 65, 130); box("#6d4126", 230, 360, 65, 130);
   box("#6d4126", 145, 520, 65, 140); box("#6d4126", 230, 520, 65, 140);
   disc("#e8c45a", 300, 505, 13);
+  g.restore();
 
   // bookshelf
   box("#3b2114", 460, 180, 360, 520);

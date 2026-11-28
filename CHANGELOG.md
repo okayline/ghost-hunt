@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6: Nov 28
+- Added: a way out of the room, and a view of the whole house from the side.
+- Removed: nothing.
+
 ## v0.5: Nov 28
 - Added: a new way to spot the spirit, and a bookmark on the book.
 - Changed: a tighter flashlight.
